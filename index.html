@@ -1,0 +1,1660 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>전세계 땅따먹기 — 만성로 180 (진짜 위성지도)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<style>
+:root {
+  --gold: #f5b942;
+  --dia: #6ce1ff;
+  --panel: rgba(14, 34, 46, 0.90);
+  --panel-line: rgba(255, 255, 255, 0.16);
+  --text: #f7f4e9;
+  --muted: #b7c6ce;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+html, body {
+  margin: 0; padding: 0; width: 100%; height: 100%;
+  overflow: hidden; background: #0b2233; color: var(--text);
+  font-family: Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+  touch-action: none;
+}
+#map {
+  position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1;
+  background: #0b2233;
+}
+#overlay {
+  position: fixed; inset: 0; width: 100%; height: 100%; z-index: 3;
+  pointer-events: none;
+}
+
+/* Top HUD */
+.hud-top {
+  position: fixed; top: 0; left: 0; right: 0;
+  padding: calc(env(safe-area-inset-top, 0px) + 8px) 10px 0;
+  display: flex; flex-direction: column; gap: 6px;
+  pointer-events: none; z-index: 20;
+}
+.hud-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pill {
+  background: var(--panel); border: 1px solid var(--panel-line);
+  border-radius: 999px; padding: 6px 11px; font-size: 13px; font-weight: 700;
+  display: inline-flex; align-items: center; gap: 5px;
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 4px 14px rgba(0,0,0,0.28); white-space: nowrap;
+  pointer-events: auto;
+}
+.pill.gold { color: #ffd97d; }
+.pill.dia { color: #9deaff; }
+.pill.area { color: #a7f3be; }
+.btn-top {
+  pointer-events: auto; cursor: pointer;
+  background: var(--panel); color: var(--text);
+  border: 1px solid var(--panel-line); border-radius: 999px;
+  padding: 7px 12px; min-height: 36px; font-size: 13px; font-weight: 700;
+  display: inline-flex; align-items: center; gap: 5px;
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 4px 14px rgba(0,0,0,0.28);
+}
+.btn-top:active { transform: scale(0.95); }
+.btn-top.on { border-color: #9fd8ff; color: #d7f1ff; }
+
+/* Phase hint banner */
+.phase-banner {
+  align-self: center; pointer-events: none;
+  background: rgba(12, 30, 40, 0.86); border: 1px solid rgba(255,255,255,0.18);
+  border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 700;
+  color: #fff6d6; text-align: center; max-width: calc(100vw - 20px);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: none;
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+}
+.phase-banner.show { display: block; }
+.phase-banner.world {
+  background: rgba(10, 32, 46, 0.92);
+  font-family: Jua, Pretendard, sans-serif; font-size: 15px;
+  padding: 8px 16px; color: #ffe48f;
+}
+
+/* World-screen bottom CTA */
+.world-cta {
+  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 14px) + 20px);
+  transform: translateX(-50%); z-index: 25;
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  width: min(360px, calc(100vw - 28px));
+}
+.world-btn {
+  width: 100%; min-height: 54px; border: 0; border-radius: 16px;
+  background: linear-gradient(135deg, #48c166, #288f44);
+  color: #fff; font-family: Jua, Pretendard, sans-serif; font-size: 20px;
+  box-shadow: 0 8px 24px rgba(10, 35, 18, 0.45);
+  cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;
+}
+.world-btn:active { transform: scale(0.97); }
+.world-sub {
+  font-size: 11.5px; color: #d5e6ee; background: rgba(10,28,38,0.72);
+  padding: 4px 10px; border-radius: 999px; text-align: center;
+}
+
+/* Bottom Play Dock */
+.dock {
+  position: fixed; left: 0; right: 0; bottom: 0;
+  padding: 8px 10px calc(env(safe-area-inset-bottom, 10px) + 8px);
+  display: flex; flex-direction: column; gap: 6px;
+  z-index: 22; pointer-events: none;
+}
+.exp-wrap { display: flex; align-items: center; gap: 7px; max-width: 560px; margin: 0 auto; width: 100%; pointer-events: none; }
+.exp-label { font-size: 11px; font-weight: 800; color: #ffe07c; text-shadow: 0 1px 2px rgba(0,0,0,0.8); white-space: nowrap; }
+.exp-bar {
+  flex: 1; height: 9px; border-radius: 999px; background: rgba(8, 22, 30, 0.78);
+  border: 1px solid rgba(255,255,255,0.18); overflow: hidden;
+}
+.exp-fill {
+  height: 100%; width: 0%; border-radius: 999px;
+  background: linear-gradient(90deg, #7ef296, #ffe066);
+  transition: width 0.35s ease;
+}
+.stat-strip { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; pointer-events: none; }
+.stat-chip {
+  background: rgba(12, 30, 40, 0.80); border: 1px solid rgba(255,255,255,0.14);
+  border-radius: 10px; padding: 3px 8px; font-size: 11.5px; font-weight: 600;
+  color: #e9f1f4; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+}
+.stat-chip b { color: #ffe07c; }
+.action-bar {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  pointer-events: auto; max-width: 560px; margin: 0 auto; width: 100%;
+}
+.dock-btn {
+  flex: 1; min-height: 46px; border: 1px solid rgba(255,255,255,0.16);
+  border-radius: 14px; background: var(--panel); color: var(--text);
+  font-size: 12px; font-weight: 700; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 6px 18px rgba(0,0,0,0.32); padding: 4px 6px;
+}
+.dock-btn .em { font-size: 16px; line-height: 1.1; }
+.dock-btn.active { border-color: #ffe07c; background: rgba(58, 48, 18, 0.92); color: #ffe799; }
+.dock-btn.accent { background: linear-gradient(135deg, #2b83c6, #1b598a); border-color: rgba(150,220,255,0.4); }
+.dock-btn:active { transform: scale(0.95); }
+
+/* Zoom buttons */
+.zoom-col {
+  position: fixed; right: 8px; top: calc(env(safe-area-inset-top, 0px) + 132px);
+  display: flex; flex-direction: column; gap: 6px; z-index: 21;
+}
+.zoom-btn {
+  width: 38px; height: 38px; border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.2); background: rgba(14, 34, 46, 0.86);
+  color: #fff; font-size: 18px; font-weight: 800; cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.35); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+}
+.zoom-btn:active { transform: scale(0.94); }
+
+/* Map attribution (Esri / Leaflet) */
+.attrib {
+  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 10px) + 124px);
+  transform: translateX(-50%); z-index: 18;
+  font-size: 9.5px; line-height: 1.3; color: #dbe9f0; text-align: center;
+  background: rgba(4, 14, 22, 0.55); padding: 2px 8px; border-radius: 8px;
+  white-space: nowrap; max-width: calc(100vw - 12px); overflow: hidden; text-overflow: ellipsis;
+  pointer-events: auto;
+}
+.attrib a { color: #a8dcff; }
+
+/* Toast */
+.toast {
+  position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%) scale(0.9);
+  background: rgba(12, 26, 36, 0.94); border: 1px solid rgba(255,255,255,0.22);
+  border-radius: 16px; padding: 12px 18px; font-family: Jua, Pretendard, sans-serif;
+  font-size: 18px; color: #fff; text-align: center; pointer-events: none;
+  opacity: 0; z-index: 40; transition: all 0.22s ease; max-width: calc(100vw - 36px);
+  box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+}
+.toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.toast.good { border-color: #7ef296; color: #b9ffd0; }
+.toast.bad { border-color: #f47a73; color: #ffd0cd; }
+
+/* Sheet Modal (Shop / Custom) */
+.sheet-backdrop {
+  position: fixed; inset: 0; background: rgba(4, 14, 22, 0.56);
+  z-index: 50; display: none; align-items: flex-end; justify-content: center;
+}
+.sheet-backdrop.open { display: flex; }
+.sheet {
+  width: min(560px, 100vw); max-height: 80vh; overflow-y: auto;
+  background: #132a38; border: 1px solid rgba(255,255,255,0.16);
+  border-radius: 22px 22px 0 0;
+  padding: 16px 16px calc(env(safe-area-inset-bottom, 16px) + 18px);
+  box-shadow: 0 -10px 36px rgba(0,0,0,0.5);
+  touch-action: pan-y;
+}
+.sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.sheet-head h2 { margin: 0; font-family: Jua, Pretendard, sans-serif; font-size: 20px; }
+.sheet-close {
+  width: 36px; height: 36px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.2);
+  background: rgba(255,255,255,0.08); color: #fff; font-size: 16px; cursor: pointer;
+}
+.demo-note {
+  background: rgba(245, 185, 66, 0.14); border: 1px solid rgba(245, 185, 66, 0.35);
+  color: #ffe39a; font-size: 12px; border-radius: 10px; padding: 7px 10px; margin-bottom: 12px;
+}
+.item-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.item-card {
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 14px; padding: 11px; display: flex; flex-direction: column; gap: 6px;
+}
+.item-card .title { font-weight: 800; font-size: 14px; }
+.item-card .desc { font-size: 12px; color: var(--muted); line-height: 1.35; flex: 1; }
+.item-card .meta { font-size: 11px; color: #ffe08a; font-weight: 700; }
+.buy-btn {
+  min-height: 40px; border: 0; border-radius: 10px; font-weight: 800; font-size: 13px;
+  cursor: pointer; background: linear-gradient(135deg, #2d9cdb, #1b6ca8); color: #fff;
+}
+.buy-btn.gold-btn { background: linear-gradient(135deg, #e5a933, #b87b18); color: #1b1304; }
+.buy-btn.green-btn { background: linear-gradient(135deg, #43b561, #278040); color: #fff; }
+.buy-btn:disabled { opacity: 0.45; cursor: default; }
+
+.swatch-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 12px; }
+.swatch { width: 38px; height: 38px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; }
+.swatch.sel { border-color: #fff; transform: scale(1.08); }
+.shape-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 12px; }
+.shape-btn {
+  min-height: 40px; padding: 0 12px; border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.06);
+  color: #fff; font-weight: 700; font-size: 13px; cursor: pointer;
+}
+.shape-btn.sel { border-color: #ffe07c; background: rgba(245, 185, 66, 0.22); color: #ffe699; }
+
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<canvas id="overlay"></canvas>
+
+<!-- Top HUD -->
+<div class="hud-top">
+  <div class="hud-line">
+    <div class="pill area" id="hud-area">🗺️ 0 m²</div>
+    <div class="pill gold" id="hud-gold">🪙 300</div>
+    <div class="pill dia" id="hud-dia">💎 500</div>
+    <button class="btn-top" id="btn-world">🌍 세계지도</button>
+  </div>
+  <div class="hud-line">
+    <button class="btn-top" id="btn-home">🎯 내 땅으로</button>
+    <button class="btn-top on" id="btn-labels">🏷️ 지명 ON</button>
+  </div>
+  <div class="phase-banner world show" id="phase-banner">세계지도에서 반짝이는 내 땅을 눌러 시작!</div>
+</div>
+
+<!-- World CTA -->
+<div class="world-cta" id="world-cta">
+  <button class="world-btn" id="btn-enter-home">📍 만성로 180 줌인 시작</button>
+  <div class="world-sub">대한민국 · 전북 전주시 덕진구 만성로 180 (실제 위성사진)</div>
+</div>
+
+<!-- Gameplay Dock -->
+<div class="dock hidden" id="dock">
+  <div class="exp-wrap">
+    <span class="exp-label" id="exp-label">Lv.1</span>
+    <div class="exp-bar"><div class="exp-fill" id="exp-fill"></div></div>
+    <span class="exp-label" id="exp-num">0 / 200점</span>
+  </div>
+  <div class="stat-strip">
+    <div class="stat-chip">퀄리티 <b id="st-q">100.0%</b></div>
+    <div class="stat-chip">사정거리 <b id="st-range">10~30m</b></div>
+    <div class="stat-chip">정확도 <b id="st-acc">15%</b></div>
+    <div class="stat-chip">강화 +<b id="st-enh">0</b></div>
+  </div>
+  <div class="action-bar">
+    <button class="dock-btn" id="btn-big-stone"><span class="em">🪨</span><span id="lbl-big">큰돌 1</span></button>
+    <button class="dock-btn" id="btn-magnet"><span class="em">🧲</span><span id="lbl-mag">자석 1</span></button>
+    <button class="dock-btn" id="btn-shield"><span class="em">🛡️</span><span id="lbl-shd">무효 1</span></button>
+    <button class="dock-btn" id="btn-custom"><span class="em">🎨</span><span>커스텀</span></button>
+    <button class="dock-btn accent" id="btn-shop"><span class="em">💎</span><span>상점</span></button>
+  </div>
+</div>
+
+<!-- Zoom -->
+<div class="zoom-col">
+  <button class="zoom-btn" id="btn-zoomin" aria-label="확대">＋</button>
+  <button class="zoom-btn" id="btn-zoomout" aria-label="축소">－</button>
+</div>
+
+<div class="attrib">Tiles © <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a> — World Imagery (Maxar, Earthstar Geographics, GIS User Community) · <a href="https://leafletjs.com/" target="_blank" rel="noopener">Leaflet</a></div>
+
+<div class="toast" id="toast"></div>
+
+<!-- Sheet: Shop (테스트 다이아 전용) -->
+<div class="sheet-backdrop" id="sheet-shop">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2>💎 상점 · 강화 (현질 전용 아이템)</h2>
+      <button class="sheet-close" data-close="sheet-shop">✕</button>
+    </div>
+    <div class="demo-note">데모 테스트 모드예요! 실제 돈은 결제되지 않고 테스트 다이아로만 체험합니다. (정식 출시 시 웹 결제 / 앱스토어 인앱결제 연결)</div>
+    <div class="item-grid">
+      <div class="item-card">
+        <div class="title">📜 돌 강화문서</div>
+        <div class="desc">현재 +<span id="sh-enh">0</span>강 → 성공률 <b id="sh-rate">90%</b><br>실패 시 단계 하락 (5강↑ 파괴 위험!)</div>
+        <div class="meta">자석 저항 & 면적 보너스↑</div>
+        <button class="buy-btn" id="buy-enhance">강화 시도 · 💎 80</button>
+      </div>
+      <div class="item-card">
+        <div class="title">🪨 큰 돌 아이템</div>
+        <div class="desc">다음 1회 공격 시 사정거리 & 흡수 보너스 +40%!</div>
+        <div class="meta">보유: <span id="sh-big">1</span>개</div>
+        <button class="buy-btn" id="buy-big">구매 · 💎 50</button>
+      </div>
+      <div class="item-card">
+        <div class="title">🧲 강력한 자석</div>
+        <div class="desc">옆집 AI 라이벌의 다음 돌 튕기기를 엉뚱한 데로 끌어당겨 방해!</div>
+        <div class="meta">보유: <span id="sh-mag">1</span>개</div>
+        <button class="buy-btn" id="buy-mag">구매 · 💎 60</button>
+      </div>
+      <div class="item-card">
+        <div class="title">🛡️ 자석 무효권</div>
+        <div class="desc">상대 자석 방해를 1회 완벽 차단!</div>
+        <div class="meta">보유: <span id="sh-shd">1</span>개</div>
+        <button class="buy-btn" id="buy-shd">구매 · 💎 40</button>
+      </div>
+      <div class="item-card">
+        <div class="title">🤖 수비 전용 오토</div>
+        <div class="desc">내가 쉬는 동안 옆집 AI 땅뺏기만 자동 방어! (공격은 수동)</div>
+        <div class="meta" id="sh-auto-state">미보유</div>
+        <button class="buy-btn" id="buy-auto">오토 켜기 · 💎 250</button>
+      </div>
+      <div class="item-card">
+        <div class="title">💎 테스트 다이아 충전</div>
+        <div class="desc">데모 체험용 무료 다이아 500개를 즉시 충전합니다.</div>
+        <div class="meta">실제 결제 없음</div>
+        <button class="buy-btn green-btn" id="buy-free-dia">+500 💎 무료 체험</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Sheet: Stone Custom -->
+<div class="sheet-backdrop" id="sheet-custom">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2>🎨 내 돌 커스텀</h2>
+      <button class="sheet-close" data-close="sheet-custom">✕</button>
+    </div>
+    <div class="item-card" style="margin-bottom:10px;">
+      <div class="title">🪙 골드 커스텀권 (색상 · 모양 무한!)</div>
+      <div class="desc" id="cust-pass-desc">땅을 먹어 모은 골드로 커스텀권을 사면 색깔·모양을 무한히 바꿀 수 있어요.</div>
+      <button class="buy-btn gold-btn" id="buy-cust-pass">커스텀권 구매 · 🪙 200</button>
+    </div>
+    <div style="font-size:13px;font-weight:700;margin-top:8px;">색상</div>
+    <div class="swatch-row" id="swatch-row"></div>
+    <div style="font-size:13px;font-weight:700;">모양</div>
+    <div class="shape-row" id="shape-row"></div>
+    <div class="item-card" style="margin-top:10px;">
+      <div class="title">📸 내 갤러리 사진 커스텀 (현질 전용)</div>
+      <div class="desc">폰 갤러리 사진을 골라 돌 안에 쏙 박을 수 있어요! (데모 테스트 다이아 사용)</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+        <button class="buy-btn" id="btn-pick-photo" style="flex:1;">사진 고르기 · 💎 100</button>
+        <button class="shape-btn" id="btn-clear-photo">사진 빼기</button>
+      </div>
+      <input type="file" id="photo-input" accept="image/*" style="display:none;">
+    </div>
+  </div>
+</div>
+
+<script src="vendor/leaflet.js"></script>
+<script>
+(() => {
+  'use strict';
+
+  // ============================================================
+  //  0. 위치 좌표 (전북 전주시 덕진구 만성로 180)
+  //     카카오 지오코딩 결과: 35.846771, 127.0799006
+  //     (OSM Nominatim의 만성로 도로 노드 35.8475, 127.07996 과 일치)
+  // ============================================================
+  const HOME = { lat: 35.846771, lng: 127.0799006 };
+  const _phi = HOME.lat * Math.PI / 180;
+  // WGS84 기준 위도 1° / 경도 1° 의 실제 미터 길이 (만성로 180 위도)
+  const M_PER_DEG_LAT = 111132.92 - 559.82 * Math.cos(2 * _phi) + 1.175 * Math.cos(4 * _phi);
+  const M_PER_DEG_LNG = 111412.84 * Math.cos(_phi) - 93.5 * Math.cos(3 * _phi);
+
+  // 게임 내부 좌표: 만성로 180 을 (0,0)으로 한 평면 미터 (x=동쪽, y=북쪽)
+  const toLatLng = (p) => L.latLng(HOME.lat + p.y / M_PER_DEG_LAT, HOME.lng + p.x / M_PER_DEG_LNG);
+  const fromLatLng = (ll) => ({ x: (ll.lng - HOME.lng) * M_PER_DEG_LNG, y: (ll.lat - HOME.lat) * M_PER_DEG_LAT });
+
+  // ---- Safe storage keys (개별 키 저장) ----
+  const K = {
+    lv: 'wlg_lv', exp: 'wlg_exp', gold: 'wlg_gold', dia: 'wlg_dia', enh: 'wlg_enh',
+    big: 'wlg_big', mag: 'wlg_mag', shd: 'wlg_shd', auto: 'wlg_auto',
+    custPass: 'wlg_cust_pass', photoPass: 'wlg_photo_pass',
+    color: 'wlg_color', shape: 'wlg_shape', photo: 'wlg_photo',
+    poly: 'wlg_poly', firstDone: 'wlg_first_done', labels: 'wlg_labels',
+  };
+  const rNum = (k, def) => {
+    const v = localStorage.getItem(k);
+    if (v === null || v === '') return def;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : def;
+  };
+  const rBool = (k, def) => {
+    const v = localStorage.getItem(k);
+    return v === null ? def : v === '1';
+  };
+  const rStr = (k, def) => {
+    const v = localStorage.getItem(k);
+    return v === null ? def : v;
+  };
+  const wVal = (k, v) => { try { localStorage.setItem(k, String(v)); } catch (e) {} };
+
+  // ---- Audio (guarded) ----
+  let actx = null;
+  function beep(freq, dur, type = 'sine', vol = 0.08, slideTo = null) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!actx) actx = new AC();
+      if (actx.state === 'suspended') actx.resume();
+      const o = actx.createOscillator();
+      const g = actx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, actx.currentTime);
+      if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, actx.currentTime + dur);
+      g.gain.setValueAtTime(vol, actx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + dur);
+      o.connect(g); g.connect(actx.destination);
+      o.start(); o.stop(actx.currentTime + dur);
+    } catch (e) {}
+  }
+
+  // ============================================================
+  //  1. 기하 계산 (미터 평면 · 실제 m²)
+  // ============================================================
+  function makeOrganicPoly(cx, cy, baseR, seed, pts = 26) {
+    const arr = [];
+    for (let i = 0; i < pts; i++) {
+      const a = (i / pts) * Math.PI * 2;
+      const wobble = 1
+        + 0.16 * Math.sin(a * 3 + seed)
+        + 0.11 * Math.cos(a * 5 - seed * 1.7)
+        + 0.06 * Math.sin(a * 7 + seed * 2.3);
+      arr.push({ x: cx + Math.cos(a) * baseR * wobble, y: cy + Math.sin(a) * baseR * wobble });
+    }
+    return arr;
+  }
+
+  // 실제 면적 (m²)
+  function polyArea(poly) {
+    let s = 0;
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length];
+      s += a.x * b.y - b.x * a.y;
+    }
+    return Math.abs(s) * 0.5;
+  }
+
+  function pointInPoly(px, py, poly) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const xi = poly[i].x, yi = poly[i].y;
+      const xj = poly[j].x, yj = poly[j].y;
+      const intersect = ((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / ((yj - yi) || 1e-9) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  function closestBorderPoint(tx, ty, poly) {
+    let best = poly[0], bestD = Infinity;
+    for (const p of poly) {
+      const d = Math.hypot(p.x - tx, p.y - ty);
+      if (d < bestD) { bestD = d; best = p; }
+    }
+    return { x: best.x, y: best.y };
+  }
+
+  function distToPolyBorder(tx, ty, poly) {
+    let bestD = Infinity;
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length];
+      const vx = b.x - a.x, vy = b.y - a.y;
+      const L2 = vx * vx + vy * vy || 1e-9;
+      let t = ((tx - a.x) * vx + (ty - a.y) * vy) / L2;
+      t = Math.max(0, Math.min(1, t));
+      const d = Math.hypot(tx - (a.x + vx * t), ty - (a.y + vy * t));
+      if (d < bestD) bestD = d;
+    }
+    return bestD;
+  }
+
+  function polyCentroid(poly) {
+    let sx = 0, sy = 0;
+    for (const p of poly) { sx += p.x; sy += p.y; }
+    return { x: sx / poly.length, y: sy / poly.length };
+  }
+
+  // 저장된 뾰족한 톱니 다각형 자동 치유 (기존 미니앱 로직 유지)
+  function healAndSmoothPoly(poly) {
+    if (!poly || poly.length < 6) return makeOrganicPoly(0, 0, 20, 1.3, 36);
+    const c = polyCentroid(poly);
+    const bins = 36;
+    const maxR = new Array(bins).fill(0);
+    let avgR = 0;
+    for (const p of poly) avgR += Math.hypot(p.x - c.x, p.y - c.y);
+    avgR = Math.max(18, avgR / poly.length);
+    for (const p of poly) {
+      let a = Math.atan2(p.y - c.y, p.x - c.x);
+      if (a < 0) a += Math.PI * 2;
+      const bi = Math.floor((a / (Math.PI * 2)) * bins) % bins;
+      const r = Math.hypot(p.x - c.x, p.y - c.y);
+      if (r > maxR[bi]) maxR[bi] = r;
+    }
+    for (let i = 0; i < bins; i++) {
+      if (maxR[i] === 0) {
+        let l = i, rr = i, ld = 0, rd = 0;
+        while (maxR[l] === 0 && ld < bins) { l = (l - 1 + bins) % bins; ld++; }
+        while (maxR[rr] === 0 && rd < bins) { rr = (rr + 1) % bins; rd++; }
+        maxR[i] = (maxR[l] * rd + maxR[rr] * ld) / Math.max(1, ld + rd);
+      }
+    }
+    let cur = maxR.slice();
+    for (let pass = 0; pass < 2; pass++) {
+      const next = new Array(bins);
+      for (let i = 0; i < bins; i++) {
+        const prev = cur[(i - 1 + bins) % bins];
+        const nxt = cur[(i + 1) % bins];
+        next[i] = prev * 0.24 + cur[i] * 0.52 + nxt * 0.24;
+      }
+      cur = next;
+    }
+    const out = [];
+    for (let i = 0; i < bins; i++) {
+      const a = (i / bins) * Math.PI * 2;
+      out.push({ x: c.x + Math.cos(a) * cur[i], y: c.y + Math.sin(a) * cur[i] });
+    }
+    return out;
+  }
+
+  // 삼각형 땅을 각도 섹터 외피로 매끈하게 흡수 (괴물 손가락 0)
+  function absorbTriangle(poly, pExit, pOut, pReturn) {
+    const c = polyCentroid(poly);
+    const bins = 48;
+    const rads = new Array(bins).fill(0);
+    const pushPt = (px, py) => {
+      let a = Math.atan2(py - c.y, px - c.x);
+      if (a < 0) a += Math.PI * 2;
+      const bi = Math.floor((a / (Math.PI * 2)) * bins) % bins;
+      const r = Math.hypot(px - c.x, py - c.y);
+      if (r > rads[bi]) rads[bi] = r;
+    };
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length];
+      for (let t = 0; t <= 4; t++) {
+        const k = t / 4;
+        pushPt(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k);
+      }
+    }
+    const triEdges = [[pExit, pOut], [pOut, pReturn], [pReturn, pExit]];
+    for (const [a, b] of triEdges) {
+      for (let t = 0; t <= 12; t++) {
+        const k = t / 12;
+        pushPt(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k);
+      }
+    }
+    for (let i = 0; i < bins; i++) {
+      if (rads[i] === 0) {
+        let l = i, rr = i, ld = 0, rd = 0;
+        while (rads[l] === 0 && ld < bins) { l = (l - 1 + bins) % bins; ld++; }
+        while (rads[rr] === 0 && rd < bins) { rr = (rr + 1) % bins; rd++; }
+        rads[i] = (rads[l] * rd + rads[rr] * ld) / Math.max(1, ld + rd);
+      }
+    }
+    const smooth = new Array(bins);
+    for (let i = 0; i < bins; i++) {
+      const prev = rads[(i - 1 + bins) % bins];
+      const nxt = rads[(i + 1) % bins];
+      smooth[i] = prev * 0.22 + rads[i] * 0.56 + nxt * 0.22;
+    }
+    const res = [];
+    for (let i = 0; i < bins; i++) {
+      const a = (i / bins) * Math.PI * 2;
+      res.push({ x: c.x + Math.cos(a) * smooth[i], y: c.y + Math.sin(a) * smooth[i] });
+    }
+    return res;
+  }
+
+  // ============================================================
+  //  2. 게임 상태
+  // ============================================================
+  const state = {
+    lv: rNum(K.lv, 1),
+    exp: rNum(K.exp, 0),
+    gold: rNum(K.gold, 300),
+    dia: rNum(K.dia, 500),
+    enh: rNum(K.enh, 0),
+    big: rNum(K.big, 1),
+    mag: rNum(K.mag, 1),
+    shd: rNum(K.shd, 1),
+    auto: rBool(K.auto, false),
+    custPass: rBool(K.custPass, false),
+    photoPass: rBool(K.photoPass, false),
+    color: rStr(K.color, '#ffe066'),
+    shape: rStr(K.shape, 'round'),
+    photo: rStr(K.photo, ''),
+    firstDone: rBool(K.firstDone, false),
+    labelsOn: rBool(K.labels, true),
+    poly: null,
+  };
+  try {
+    const sp = localStorage.getItem(K.poly);
+    if (sp) {
+      const parsed = JSON.parse(sp);
+      if (Array.isArray(parsed) && parsed.length >= 6 && typeof parsed[0].x === 'number') {
+        state.poly = healAndSmoothPoly(parsed);
+      }
+    }
+  } catch (e) {}
+  if (!state.poly) state.poly = makeOrganicPoly(0, 0, 20, 1.3, 36);
+
+  let photoImg = null;
+  function loadPhotoImg(src) {
+    if (!src) { photoImg = null; return; }
+    const im = new Image();
+    im.onload = () => { photoImg = im; };
+    im.src = src;
+  }
+  loadPhotoImg(state.photo);
+
+  function getMinRange() {
+    const base = 10 * Math.pow(1.10, state.lv - 1);
+    return Math.min(33.3, Math.round(base * 10) / 10);
+  }
+  function getRange() {
+    const base = 30 * Math.pow(1.10, state.lv - 1);
+    return Math.min(100, Math.round(base * 10) / 10);
+  }
+  function getAcc() {
+    return Math.min(75, 15 + (state.lv - 1) * 2);
+  }
+  function getQuality() {
+    return (100 + (state.lv - 1) * 0.2 + state.enh * 2.5).toFixed(1);
+  }
+
+  // 옆집 AI 라이벌 마을 (만성로 180 주변 실제 방향: x=동, y=북, 단위 m)
+  const rivals = [
+    { name: '혁신동 민수', color: '#e0675c', stroke: '#ffd9d4', poly: makeOrganicPoly(46, 26, 16, 2.1, 22), stunned: 0 },
+    { name: '장동 지수', color: '#5c8be0', stroke: '#d6e3ff', poly: makeOrganicPoly(-44, 22, 15, 4.3, 22), stunned: 0 },
+    { name: '중동 현우', color: '#b56ce0', stroke: '#ecd4ff', poly: makeOrganicPoly(-30, -50, 17, 0.8, 22), stunned: 0 },
+    { name: '여의동 서연', color: '#e09a4b', stroke: '#ffe2bd', poly: makeOrganicPoly(40, -48, 15, 3.6, 22), stunned: 0 },
+  ];
+
+  // ============================================================
+  //  3. 지도 (Leaflet + Esri World Imagery)
+  // ============================================================
+  const TILE_IMAGERY = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+  const TILE_LABELS = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
+  const MAX_NATIVE_ZOOM = 19;
+
+  // 정수 줌만 사용 (소수 줌은 타일이 CSS로 확대되어 이음새가 생기기 때문)
+  function worldZoom() { return 2; }
+
+  const map = L.map('map', {
+    center: [24, 108],
+    zoom: worldZoom(),
+    minZoom: 1,
+    maxZoom: 20,
+    zoomSnap: 1,
+    zoomDelta: 1,
+    zoomControl: false,
+    attributionControl: false,
+    worldCopyJump: true,
+    inertia: true,
+    fadeAnimation: true,
+    zoomAnimation: true,
+    markerZoomAnimation: false,
+  });
+
+  const imagery = L.tileLayer(TILE_IMAGERY, {
+    minZoom: 1, maxZoom: 20, maxNativeZoom: MAX_NATIVE_ZOOM,
+    attribution: 'Tiles &copy; Esri — World Imagery',
+  }).addTo(map);
+
+  const labelsLayer = L.tileLayer(TILE_LABELS, {
+    minZoom: 1, maxZoom: 20, maxNativeZoom: MAX_NATIVE_ZOOM,
+    opacity: 0.95,
+  });
+  if (state.labelsOn) labelsLayer.addTo(map);
+
+  // ============================================================
+  //  4. 오버레이 캔버스 & 투영 도우미
+  // ============================================================
+  const canvas = document.getElementById('overlay');
+  const ctx = canvas.getContext('2d');
+  let W = window.innerWidth, H = window.innerHeight, DPR = Math.min(2, window.devicePixelRatio || 1);
+  function resize() {
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  const toScreen = (p) => map.latLngToContainerPoint(toLatLng(p));
+  function screenToMeter(sx, sy) {
+    const ll = map.containerPointToLatLng(L.point(sx, sy));
+    return fromLatLng(ll);
+  }
+  function pxPerMeter() {
+    const a = map.latLngToContainerPoint(L.latLng(HOME.lat, HOME.lng));
+    const b = map.latLngToContainerPoint(L.latLng(HOME.lat, HOME.lng + 50 / M_PER_DEG_LNG));
+    return Math.max(0.01, Math.abs(b.x - a.x) / 50);
+  }
+  function wrappedPoint(lat, lng) {
+    let p = map.latLngToContainerPoint(L.latLng(lat, lng));
+    if (p.x < -200) { const q = map.latLngToContainerPoint(L.latLng(lat, lng + 360)); if (q.x > p.x) p = q; }
+    else if (p.x > W + 200) { const q = map.latLngToContainerPoint(L.latLng(lat, lng - 360)); if (q.x < p.x) p = q; }
+    return p;
+  }
+
+  // 땅 크기에 맞는 자동 카메라 줌 (최대 19, 최소 12)
+  function fitZoomForTerritory(poly, range) {
+    const c = polyCentroid(poly);
+    let maxR = 20;
+    for (const p of poly) maxR = Math.max(maxR, Math.hypot(p.x - c.x, p.y - c.y));
+    const R = Math.max(maxR, range) * 1.12 + 6;
+    const wLimit = Math.min(W * 0.94, 700);
+    const usableMin = Math.min(wLimit, (H - 260) * 0.92);
+    const needPxPerM = Math.max(0.05, usableMin / (2 * R));
+    const mpp = 1 / needPxPerM;
+    const cosl = Math.cos(HOME.lat * Math.PI / 180);
+    const z = Math.log2(156543.03392 * cosl / mpp);
+    return Math.max(12, Math.min(MAX_NATIVE_ZOOM, Math.floor(z)));
+  }
+
+  // ============================================================
+  //  5. 게임 진행 상태
+  // ============================================================
+  let mode = 'world';          // 'world' | 'play'
+  let shotStep = 1;            // 1 = shoot outward from border, 2 = shoot back into my land
+  let activeBig = false;
+  let activeShield = false;
+  let stone = { x: 0, y: 20, flying: false, targetX: 0, targetY: 0, fromX: 0, fromY: 0, flyT: 0 };
+  let exitPt = { x: 0, y: 20 };
+  let outPt = null;
+  let dragging = false;
+  let dragStart = { x: 0, y: 0 };
+  let dragCur = { x: 0, y: 0 };
+  let particles = [];
+  let flashTri = null; // {pts, alpha}
+  let aiTimer = 18;
+
+  function parkStoneOnBorder() {
+    // 화면상 가장 위(= 북쪽, y 최대) 테두리 점에 돌을 올려 둠
+    let top = state.poly[0];
+    for (const p of state.poly) if (p.y > top.y) top = p;
+    exitPt = { x: top.x, y: top.y };
+    stone.x = top.x; stone.y = top.y;
+    stone.flying = false;
+    shotStep = 1;
+    outPt = null;
+  }
+  parkStoneOnBorder();
+
+  // ---- 화면 전환 ----
+  function goHome() {
+    if (dragging) { dragging = false; }
+    mode = 'play';
+    syncUI();
+    const c = polyCentroid(state.poly);
+    const z = fitZoomForTerritory(state.poly, getRange());
+    map.flyTo(toLatLng(c), z, { duration: 2.4, easeLinearity: 0.2 });
+    beep(320, 0.35, 'triangle', 0.08, 660);
+  }
+  function goWorld() {
+    if (dragging) { dragging = false; }
+    mode = 'world';
+    syncUI();
+    map.flyTo([24, 108], worldZoom(), { duration: 1.8, easeLinearity: 0.25 });
+    beep(540, 0.3, 'triangle', 0.07, 260);
+  }
+  function recenterOnLand() {
+    if (mode !== 'play') { goHome(); return; }
+    if (dragging) dragging = false;
+    const c = polyCentroid(state.poly);
+    const z = fitZoomForTerritory(state.poly, getRange());
+    map.flyTo(toLatLng(c), z, { duration: 1.0, easeLinearity: 0.25 });
+  }
+  function maybeAutoFit() {
+    if (mode !== 'play') return;
+    const c = polyCentroid(state.poly);
+    const zt = fitZoomForTerritory(state.poly, getRange());
+    const curZ = map.getZoom();
+    const cp = map.latLngToContainerPoint(toLatLng(c));
+    const centerOff = Math.hypot(cp.x - W * 0.5, cp.y - H * 0.5) > Math.min(W, H) * 0.28;
+    if (zt < curZ - 0.3) {
+      map.flyTo(toLatLng(c), zt, { duration: 0.9, easeLinearity: 0.25 });
+    } else if (centerOff) {
+      map.flyTo(toLatLng(c), curZ, { duration: 0.7 });
+    }
+  }
+
+  // ============================================================
+  //  6. 그리기
+  // ============================================================
+  const globeDots = [
+    { lat: HOME.lat, lng: HOME.lng, label: '만성로 180', mine: true },
+    { lat: 35.68, lng: 139.69, label: '도쿄' },
+    { lat: 34.05, lng: -118.24, label: 'LA' },
+    { lat: 48.85, lng: 2.35, label: '파리' },
+    { lat: -23.55, lng: -46.63, label: '상파울루' },
+    { lat: -33.87, lng: 151.21, label: '시드니' },
+    { lat: 51.5, lng: -0.12, label: '런던' },
+    { lat: 40.71, lng: -74.0, label: '뉴욕' },
+    { lat: 1.35, lng: 103.82, label: '싱가포르' },
+    { lat: -1.29, lng: 36.82, label: '나이로비' },
+  ];
+
+  function drawWorldMarkers(now) {
+    const pulse = (Math.sin(now * 0.005) + 1) * 0.5;
+    for (const d of globeDots) {
+      const p = wrappedPoint(d.lat, d.lng);
+      if (p.x < -140 || p.x > W + 140 || p.y < -80 || p.y > H + 80) continue;
+      if (d.mine) {
+        const rPulse = 13 + pulse * 20;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, rPulse, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(126, 242, 150, ${0.42 - pulse * 0.26})`;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 8, 0, Math.PI * 2);
+        ctx.fillStyle = '#2eab4d';
+        ctx.fill();
+        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = '#fff9c9';
+        ctx.stroke();
+
+        // label pill
+        const txt = '📍 만성로 180 · 내 땅';
+        ctx.font = '700 13px Jua, Pretendard, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const tw = ctx.measureText(txt).width + 18;
+        const ly = p.y - 38;
+        ctx.beginPath();
+        roundRect(ctx, p.x - tw * 0.5, ly - 13, tw, 26, 13);
+        ctx.fillStyle = 'rgba(10, 28, 38, 0.92)';
+        ctx.fill();
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = '#7ef296';
+        ctx.stroke();
+        ctx.fillStyle = '#fff7c2';
+        ctx.fillText(txt, p.x, ly + 1);
+        ctx.textBaseline = 'alphabetic';
+      } else {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+        ctx.fillStyle = '#ff9d7a';
+        ctx.fill();
+        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+        ctx.stroke();
+        ctx.font = '600 10.5px Pretendard, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+        ctx.strokeText(d.label, p.x, p.y + 16);
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.fillText(d.label, p.x, p.y + 16);
+      }
+    }
+  }
+
+  function roundRect(c, x, y, w, h, r) {
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  }
+
+  function drawStoneShape(cx, cy, r, shape) {
+    ctx.beginPath();
+    if (shape === 'hex') {
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 - Math.PI / 6;
+        const px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+    } else if (shape === 'diamond') {
+      ctx.moveTo(cx, cy - r * 1.08);
+      ctx.lineTo(cx + r * 0.96, cy);
+      ctx.lineTo(cx, cy + r * 1.08);
+      ctx.lineTo(cx - r * 0.96, cy);
+      ctx.closePath();
+    } else if (shape === 'star') {
+      for (let i = 0; i < 10; i++) {
+        const rr = i % 2 === 0 ? r * 1.08 : r * 0.56;
+        const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+        const px = cx + Math.cos(a) * rr, py = cy + Math.sin(a) * rr;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+    } else if (shape === 'heart') {
+      ctx.moveTo(cx, cy + r * 0.85);
+      ctx.bezierCurveTo(cx - r * 1.2, cy + r * 0.1, cx - r * 1.0, cy - r * 0.95, cx, cy - r * 0.32);
+      ctx.bezierCurveTo(cx + r * 1.0, cy - r * 0.95, cx + r * 1.2, cy + r * 0.1, cx, cy + r * 0.85);
+      ctx.closePath();
+    } else {
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    }
+  }
+
+  function drawStoneToken(sx, sy, r, now) {
+    const pulse = (Math.sin(now * 0.007) + 1) * 0.5;
+    ctx.beginPath();
+    ctx.arc(sx, sy, r + 6 + pulse * 6, 0, Math.PI * 2);
+    ctx.fillStyle = activeBig ? `rgba(255,190,60,${0.34 - pulse * 0.12})` : `rgba(255,245,160,${0.32 - pulse * 0.12})`;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.ellipse(sx, sy + r * 0.72, r * 0.9, r * 0.36, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.38)';
+    ctx.fill();
+
+    ctx.save();
+    drawStoneShape(sx, sy, r, state.shape);
+    ctx.clip();
+    if (photoImg) {
+      const sz = r * 2.1;
+      ctx.drawImage(photoImg, sx - sz * 0.5, sy - sz * 0.5, sz, sz);
+    } else {
+      const sg = ctx.createRadialGradient(sx - r * 0.3, sy - r * 0.3, r * 0.1, sx, sy, r * 1.1);
+      sg.addColorStop(0, '#ffffff');
+      sg.addColorStop(0.28, state.color);
+      sg.addColorStop(1, '#333b42');
+      ctx.fillStyle = sg;
+      ctx.fillRect(sx - r * 1.3, sy - r * 1.3, r * 2.6, r * 2.6);
+    }
+    ctx.restore();
+
+    drawStoneShape(sx, sy, r, state.shape);
+    ctx.lineWidth = state.enh >= 3 ? 3.5 : 2.6;
+    ctx.strokeStyle = activeShield ? '#7fe8ff' : (state.enh >= 3 ? '#ffde6b' : '#ffffff');
+    ctx.stroke();
+
+    if (!state.firstDone && !dragging && !stone.flying && shotStep === 1) {
+      const bob = Math.sin(now * 0.006) * 5;
+      ctx.save();
+      ctx.strokeStyle = '#fff5b0';
+      ctx.fillStyle = '#fff5b0';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - r - 10 + bob);
+      ctx.lineTo(sx, sy - r - 28 + bob);
+      ctx.stroke();
+      ctx.font = '700 12px Pretendard, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+      ctx.strokeText('당겨서 튕기기!', sx, sy - r - 35 + bob);
+      ctx.fillText('당겨서 튕기기!', sx, sy - r - 35 + bob);
+      ctx.restore();
+    }
+  }
+
+  function tracePoly(poly) {
+    if (!poly || poly.length < 3) return false;
+    ctx.beginPath();
+    for (let i = 0; i < poly.length; i++) {
+      const sp = toScreen(poly[i]);
+      if (i === 0) ctx.moveTo(sp.x, sp.y); else ctx.lineTo(sp.x, sp.y);
+    }
+    ctx.closePath();
+    return true;
+  }
+
+  function textWithHalo(txt, x, y, font, fill, halo = 'rgba(0,0,0,0.78)') {
+    ctx.font = font;
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 3.2;
+    ctx.strokeStyle = halo;
+    ctx.strokeText(txt, x, y);
+    ctx.fillStyle = fill;
+    ctx.fillText(txt, x, y);
+  }
+
+  function drawTerritory(now) {
+    const ppm = pxPerMeter();
+
+    // ---- 라이벌 AI 마을 ----
+    for (const rv of rivals) {
+      if (tracePoly(rv.poly)) {
+        ctx.fillStyle = hexA(rv.color, 0.42);
+        ctx.fill();
+        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = rv.stroke;
+        ctx.stroke();
+      }
+      const c = polyCentroid(rv.poly);
+      const sp = toScreen(c);
+      if (sp.x > -80 && sp.x < W + 80 && sp.y > -40 && sp.y < H + 40) {
+        textWithHalo(rv.name, sp.x, sp.y + 4, '700 12px Pretendard, sans-serif', '#ffffff');
+        if (rv.stunned > 0) textWithHalo('🧲 방해중!', sp.x, sp.y - 12, '700 11px Pretendard, sans-serif', '#9deaff');
+      }
+    }
+
+    // ---- 내 땅 ----
+    const highlightReturn = (shotStep === 2 && !stone.flying);
+    if (tracePoly(state.poly)) {
+      ctx.fillStyle = highlightReturn ? 'rgba(98, 226, 128, 0.60)' : 'rgba(52, 170, 84, 0.55)';
+      ctx.fill();
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(8, 38, 18, 0.75)';
+      ctx.stroke();
+      if (highlightReturn) ctx.setLineDash([9, 7]);
+      ctx.lineWidth = highlightReturn ? 3.2 : 2.6;
+      ctx.strokeStyle = highlightReturn ? '#fff48f' : '#8ff5a8';
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    const mc = polyCentroid(state.poly);
+    const msp = toScreen(mc);
+    textWithHalo('📍 만성로 180', msp.x, msp.y - 2, '700 14px Jua, Pretendard, sans-serif', '#fff9d6');
+    textWithHalo(highlightReturn ? '이 안으로 복귀!' : '내 마을 땅 (실제 위성 위)', msp.x, msp.y + 14, '600 11px Pretendard, sans-serif', '#ddffe6');
+
+    // ---- 흡수 플래시 삼각형 ----
+    if (flashTri && flashTri.alpha > 0.02) {
+      if (tracePoly(flashTri.pts)) {
+        ctx.fillStyle = `rgba(255, 224, 102, ${flashTri.alpha * 0.7})`;
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = `rgba(255,255,255,${flashTri.alpha})`;
+        ctx.stroke();
+      }
+      flashTri.alpha -= 0.025;
+    }
+
+    // ---- 사정거리 링 ----
+    const st = { x: stone.x, y: stone.y };
+    const stS = toScreen(st);
+    const mult = activeBig ? 1.4 : 1.0;
+    const minR = getMinRange() * mult;
+    const maxR = getRange() * mult;
+    if (!stone.flying) {
+      ctx.beginPath();
+      ctx.arc(stS.x, stS.y, maxR * ppm, 0, Math.PI * 2);
+      ctx.fillStyle = shotStep === 1 ? 'rgba(255, 240, 160, 0.07)' : 'rgba(126, 242, 150, 0.12)';
+      ctx.fill();
+      ctx.setLineDash([8, 6]);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = shotStep === 1 ? 'rgba(255, 232, 128, 0.85)' : 'rgba(126, 242, 150, 0.92)';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(stS.x, stS.y, minR * ppm, 0, Math.PI * 2);
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = 'rgba(255, 168, 120, 0.8)';
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // ---- 팽팽한 줄 (입구점 ↔ 돌) ----
+    if (shotStep === 2 || (shotStep === 1 && stone.flying)) {
+      const eS = toScreen(exitPt);
+      ctx.beginPath();
+      ctx.moveTo(eS.x, eS.y);
+      ctx.lineTo(stS.x, stS.y);
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = '#fff59c';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(eS.x, eS.y, 5, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff59c';
+      ctx.fill();
+    }
+    if (shotStep === 2 && outPt && stone.flying) {
+      const oS = toScreen(outPt);
+      ctx.beginPath();
+      ctx.moveTo(oS.x, oS.y);
+      ctx.lineTo(stS.x, stS.y);
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = '#7ef296';
+      ctx.stroke();
+      const eS = toScreen(exitPt);
+      ctx.beginPath();
+      ctx.moveTo(eS.x, eS.y);
+      ctx.lineTo(oS.x, oS.y);
+      ctx.lineTo(stS.x, stS.y);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255, 235, 110, 0.25)';
+      ctx.fill();
+    }
+
+    // ---- 새총 당김 조준선 ----
+    if (dragging && !stone.flying) {
+      const dx = dragStart.x - dragCur.x;
+      const dy = dragStart.y - dragCur.y;
+      const dragLen = Math.hypot(dx, dy);
+      if (dragLen > 8) {
+        const pullRatio = Math.min(1, dragLen / 120);
+        const angle = Math.atan2(dy, dx);
+        const aimDistM = minR + (maxR - minR) * pullRatio;
+        const aimPx = aimDistM * ppm;
+        const tx = stS.x + Math.cos(angle) * aimPx;
+        const ty = stS.y + Math.sin(angle) * aimPx;
+
+        const spreadRad = ((100 - getAcc()) / 100) * 0.42;
+        ctx.beginPath();
+        ctx.moveTo(stS.x, stS.y);
+        ctx.arc(stS.x, stS.y, aimPx, angle - spreadRad, angle + spreadRad);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(255, 224, 102, 0.16)';
+        ctx.fill();
+
+        const bx = stS.x - Math.cos(angle) * Math.min(54, dragLen * 0.65);
+        const by = stS.y - Math.sin(angle) * Math.min(54, dragLen * 0.65);
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.lineTo(stS.x, stS.y);
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#ffdf6b';
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.setLineDash([6, 5]);
+        ctx.moveTo(stS.x, stS.y);
+        ctx.lineTo(tx, ty);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.beginPath();
+        ctx.arc(tx, ty, 7, 0, Math.PI * 2);
+        ctx.fillStyle = shotStep === 2 ? '#7ef296' : '#ffe066';
+        ctx.fill();
+
+        textWithHalo(`${aimDistM.toFixed(1)}m`, tx, ty - 14, '700 12px Pretendard, sans-serif', '#ffffff');
+      }
+    }
+
+    // ---- 돌 토큰 ----
+    const stoneR = activeBig ? 25 : 19;
+    drawStoneToken(stS.x, stS.y, stoneR, now);
+
+    // ---- 파티클 ----
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx; p.y += p.vy; p.vy += 0.12; p.life -= 0.025;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      ctx.globalAlpha = p.life;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = p.color;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function hexA(hex, a) {
+    const h = hex.replace('#', '');
+    const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${a})`;
+  }
+
+  function spawnBurst(wx, wy, color, count = 16) {
+    const sp = toScreen({ x: wx, y: wy });
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 1.5 + Math.random() * 4;
+      particles.push({ x: sp.x, y: sp.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd - 1.5, r: 2.5 + Math.random() * 3.5, color, life: 1 });
+    }
+  }
+
+  function drawOverlay(now) {
+    const z = map.getZoom();
+    if (z < 11) drawWorldMarkers(now);
+    else drawTerritory(now);
+  }
+
+  // ============================================================
+  //  7. UI
+  // ============================================================
+  const $ = (id) => document.getElementById(id);
+  function showToast(msg, cls = '') {
+    const el = $('toast');
+    el.textContent = msg;
+    el.className = 'toast show ' + cls;
+    clearTimeout(el._t);
+    el._t = setTimeout(() => { el.className = 'toast'; }, 1800);
+  }
+
+  function syncUI() {
+    const area = Math.round(polyArea(state.poly));
+    $('hud-area').textContent = `🗺️ ${area.toLocaleString()} m²`;
+    $('hud-gold').textContent = `🪙 ${Math.round(state.gold).toLocaleString()}`;
+    $('hud-dia').textContent = `💎 ${Math.round(state.dia).toLocaleString()}`;
+
+    const need = state.lv * 200;
+    $('exp-label').textContent = `Lv.${state.lv}`;
+    $('exp-num').textContent = `${Math.floor(state.exp)} / ${need}점`;
+    $('exp-fill').style.width = Math.max(0, Math.min(100, (state.exp / need) * 100)) + '%';
+
+    $('st-q').textContent = getQuality() + '%';
+    $('st-range').textContent = `${getMinRange()}~${getRange()}m` + (activeBig ? ' (+40%)' : '');
+    $('st-acc').textContent = getAcc() + '%';
+    $('st-enh').textContent = state.enh;
+    $('lbl-big').textContent = activeBig ? '적용됨!' : `큰돌 ${state.big}`;
+    $('lbl-mag').textContent = `자석 ${state.mag}`;
+    $('lbl-shd').textContent = activeShield ? 'ON!' : `무효 ${state.shd}`;
+    $('btn-big-stone').classList.toggle('active', activeBig);
+    $('btn-shield').classList.toggle('active', activeShield);
+
+    $('sh-enh').textContent = state.enh;
+    $('sh-rate').textContent = Math.max(10, 90 - state.enh * 10) + '%';
+    $('sh-big').textContent = state.big;
+    $('sh-mag').textContent = state.mag;
+    $('sh-shd').textContent = state.shd;
+    $('sh-auto-state').textContent = state.auto ? '✅ 수비 오토 작동중' : '미보유';
+    $('buy-auto').disabled = state.auto;
+    $('buy-auto').textContent = state.auto ? '보유 완료' : '오토 켜기 · 💎 250';
+
+    $('cust-pass-desc').textContent = state.custPass
+      ? '✅ 커스텀권 보유중! 색깔·모양을 무한히 무료로 바꿀 수 있어요.'
+      : '땅을 먹어 모은 골드로 커스텀권을 사면 색깔·모양을 무한히 바꿀 수 있어요.';
+    $('buy-cust-pass').disabled = state.custPass;
+    $('buy-cust-pass').textContent = state.custPass ? '보유 완료 (무한 변경)' : '커스텀권 구매 · 🪙 200';
+    $('btn-pick-photo').textContent = state.photoPass ? '갤러리 사진 바꾸기 (무료)' : '사진 고르기 · 💎 100';
+
+    const b = $('phase-banner');
+    if (mode === 'world') {
+      b.textContent = '세계지도에서 반짝이는 내 땅을 눌러 시작!';
+      b.className = 'phase-banner world show';
+    } else {
+      b.className = 'phase-banner show';
+      b.textContent = shotStep === 1
+        ? '1타: 돌을 뒤로 당겨 밖으로 튕기세요! (테두리 콕 탭 → 돌 이동)'
+        : '2타: 다시 내 초록 땅 안으로 튕겨 삼각형 흡수!';
+    }
+
+    $('world-cta').classList.toggle('hidden', mode !== 'world');
+    $('dock').classList.toggle('hidden', mode !== 'play');
+    $('btn-labels').textContent = state.labelsOn ? '🏷️ 지명 ON' : '🏷️ 지명 OFF';
+    $('btn-labels').classList.toggle('on', state.labelsOn);
+    $('btn-world').classList.toggle('on', mode === 'world');
+  }
+
+  function saveState() {
+    wVal(K.lv, state.lv);
+    wVal(K.exp, Math.floor(state.exp));
+    wVal(K.gold, Math.round(state.gold));
+    wVal(K.dia, Math.round(state.dia));
+    wVal(K.enh, state.enh);
+    wVal(K.big, state.big);
+    wVal(K.mag, state.mag);
+    wVal(K.shd, state.shd);
+    wVal(K.auto, state.auto ? '1' : '0');
+    wVal(K.custPass, state.custPass ? '1' : '0');
+    wVal(K.photoPass, state.photoPass ? '1' : '0');
+    wVal(K.color, state.color);
+    wVal(K.shape, state.shape);
+    wVal(K.firstDone, state.firstDone ? '1' : '0');
+    wVal(K.poly, JSON.stringify(state.poly.map(p => ({ x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 }))));
+  }
+
+  // ============================================================
+  //  8. 입력: 지도 팬/핀치 vs 돌 슬링샷 분리
+  // ============================================================
+  const mapEl = document.getElementById('map');
+  function hitStone(sx, sy) {
+    const s = toScreen({ x: stone.x, y: stone.y });
+    const r = (activeBig ? 25 : 19) + 16;
+    return Math.hypot(s.x - sx, s.y - sy) <= r;
+  }
+
+  window.addEventListener('pointerdown', (e) => {
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+    // UI 위 클릭은 그대로 UI에게
+    const t = e.target;
+    if (!(t === canvas || t === mapEl || (t && mapEl.contains(t)))) return;
+    const sx = e.clientX, sy = e.clientY;
+
+    if (mode === 'world') {
+      const hp = wrappedPoint(HOME.lat, HOME.lng);
+      if (Math.hypot(sx - hp.x, sy - hp.y) < 50) {
+        e.stopPropagation(); e.preventDefault();
+        goHome();
+      }
+      return;
+    }
+    // play 모드: 돌을 잡았을 때만 지도 드래그를 막고 슬링샷 시작
+    if (mode === 'play' && !stone.flying && hitStone(sx, sy)) {
+      dragging = true;
+      dragStart = { x: sx, y: sy };
+      dragCur = { x: sx, y: sy };
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  }, { capture: true, passive: false });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    dragCur = { x: e.clientX, y: e.clientY };
+    if (e.cancelable) e.preventDefault();
+  }, { capture: true, passive: false });
+
+  function finishDrag(cancel) {
+    if (!dragging) return;
+    dragging = false;
+    if (cancel) return;
+    const dx = dragStart.x - dragCur.x;
+    const dy = dragStart.y - dragCur.y;
+    const dragLen = Math.hypot(dx, dy);
+    if (dragLen < 12) return; // 돌 콕 탭은 아무 일도 안 함
+
+    const mult = activeBig ? 1.4 : 1.0;
+    const minR = getMinRange() * mult;
+    const maxR = getRange() * mult;
+    const pullRatio = Math.min(1, dragLen / 120);
+    const baseAngle = Math.atan2(dy, dx);
+    const maxSpread = ((100 - getAcc()) / 100) * 0.40;
+    const jitter = (Math.random() * 2 - 1) * maxSpread;
+    const finalAngle = baseAngle + jitter;
+    const dist = minR + (maxR - minR) * pullRatio;
+
+    // 화면 각도(시계방향, y 아래) → 미터 평면(x 동쪽, y 북쪽)
+    stone.fromX = stone.x; stone.fromY = stone.y;
+    stone.targetX = stone.x + Math.cos(finalAngle) * dist;
+    stone.targetY = stone.y - Math.sin(finalAngle) * dist;
+    stone.flyT = 0;
+    stone.flying = true;
+    beep(240, 0.16, 'triangle', 0.08, 480);
+  }
+
+  window.addEventListener('pointerup', (e) => {
+    if (!dragging) return;
+    dragCur = { x: e.clientX, y: e.clientY };
+    finishDrag(false);
+  }, true);
+  window.addEventListener('pointercancel', () => { finishDrag(true); }, true);
+
+  // 내 땅 테두리 콕 탭 → 돌 이동 (지도 클릭 이벤트 사용: 팬 끝의 click 만 발생)
+  map.on('click', (e) => {
+    if (mode !== 'play' || stone.flying || shotStep !== 1 || dragging) return;
+    const p = fromLatLng(e.latlng);
+    if (pointInPoly(p.x, p.y, state.poly) || distToPolyBorder(p.x, p.y, state.poly) < 8) {
+      const bp = closestBorderPoint(p.x, p.y, state.poly);
+      exitPt = { x: bp.x, y: bp.y };
+      stone.x = bp.x; stone.y = bp.y;
+      beep(480, 0.08, 'sine', 0.05);
+      syncUI();
+    }
+  });
+
+  // ============================================================
+  //  9. 메인 루프
+  // ============================================================
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+
+    if (mode === 'play' && stone.flying) {
+      stone.flyT += dt * 2.4;
+      if (stone.flyT >= 1) {
+        stone.flyT = 1;
+        stone.x = stone.targetX;
+        stone.y = stone.targetY;
+        stone.flying = false;
+        onStoneLanded();
+      } else {
+        const e = 1 - Math.pow(1 - stone.flyT, 3);
+        stone.x = stone.fromX + (stone.targetX - stone.fromX) * e;
+        stone.y = stone.fromY + (stone.targetY - stone.fromY) * e;
+      }
+    }
+
+    if (mode === 'play') {
+      for (const rv of rivals) if (rv.stunned > 0) rv.stunned -= dt;
+      aiTimer -= dt;
+      if (aiTimer <= 0) {
+        aiTimer = 20;
+        if (state.auto) {
+          showToast('🤖 수비 오토가 옆집 공격을 막았어요!', 'good');
+          beep(520, 0.12, 'sine', 0.05, 740);
+        } else {
+          const attacker = rivals[Math.floor(Math.random() * rivals.length)];
+          if (attacker.stunned <= 0) showToast(`⚠️ ${attacker.name}이(가) 국경을 기웃거려요!`, '');
+        }
+      }
+    }
+
+    ctx.clearRect(0, 0, W, H);
+    drawOverlay(now);
+    requestAnimationFrame(loop);
+  }
+
+  function onStoneLanded() {
+    if (shotStep === 1) {
+      if (pointInPoly(stone.x, stone.y, state.poly)) {
+        shotStep = 1;
+        parkStoneOnBorder();
+        showToast('밖으로 더 멀리 당겨 주세요!', '');
+        syncUI();
+        return;
+      }
+      outPt = { x: stone.x, y: stone.y };
+      shotStep = 2;
+      beep(420, 0.1, 'sine', 0.06);
+      syncUI();
+      return;
+    }
+
+    // 2타: 내 초록 땅 안으로 돌아왔는가?
+    const returned = pointInPoly(stone.x, stone.y, state.poly);
+    if (returned) {
+      const prevA = polyArea(state.poly);
+      const triPts = [exitPt, outPt, { x: stone.x, y: stone.y }];
+      const triA = polyArea(triPts);
+      state.poly = absorbTriangle(state.poly, exitPt, outPt, { x: stone.x, y: stone.y });
+      const newA = polyArea(state.poly);
+      const gained = Math.max(Math.round(triA), Math.round(newA - prevA), 18);
+      const rewardGold = Math.round(gained * (activeBig ? 1.4 : 1.0) * (1 + state.enh * 0.15) * 0.6) + 25;
+
+      state.gold += rewardGold;
+      state.exp += gained;
+      let leveled = false;
+      while (state.exp >= state.lv * 200) {
+        state.exp -= state.lv * 200;
+        state.lv += 1;
+        leveled = true;
+      }
+      state.firstDone = true;
+      activeBig = false;
+      activeShield = false;
+      flashTri = { pts: triPts, alpha: 0.95 };
+      spawnBurst(outPt.x, outPt.y, '#ffe066', 20);
+      spawnBurst(stone.x, stone.y, '#7ef296', 14);
+      beep(leveled ? 640 : 520, leveled ? 0.28 : 0.18, 'triangle', 0.10, leveled ? 1040 : 880);
+      showToast(
+        leveled
+          ? `🎊 Lv.${state.lv} 레벨업!! +${gained}m² · +${rewardGold}G`
+          : `🎉 +${gained}m² (+${gained}점) · +${rewardGold}G`,
+        'good'
+      );
+      saveState();
+      parkStoneOnBorder();
+      syncUI();
+      maybeAutoFit();
+    } else {
+      beep(200, 0.24, 'sawtooth', 0.07, 110);
+      showToast('앗! 내 땅으로 못 돌아와 실패!', 'bad');
+      activeBig = false;
+      parkStoneOnBorder();
+      syncUI();
+    }
+  }
+
+  // ============================================================
+  //  10. 버튼 · 시트 · 상점 (기존 미니앱 규칙 그대로)
+  // ============================================================
+  $('btn-enter-home').addEventListener('click', goHome);
+  $('btn-home').addEventListener('click', () => { if (mode === 'world') goHome(); else recenterOnLand(); });
+  $('btn-world').addEventListener('click', goWorld);
+  $('btn-zoomin').addEventListener('click', () => map.zoomIn(1));
+  $('btn-zoomout').addEventListener('click', () => map.zoomOut(1));
+  $('btn-labels').addEventListener('click', () => {
+    state.labelsOn = !state.labelsOn;
+    if (state.labelsOn) labelsLayer.addTo(map); else map.removeLayer(labelsLayer);
+    wVal(K.labels, state.labelsOn ? '1' : '0');
+    syncUI();
+  });
+
+  function openSheet(id) { $(id).classList.add('open'); syncUI(); }
+  function closeSheet(id) { $(id).classList.remove('open'); }
+  document.querySelectorAll('.sheet-close').forEach(btn => {
+    btn.addEventListener('click', () => closeSheet(btn.dataset.close));
+  });
+  document.querySelectorAll('.sheet-backdrop').forEach(bd => {
+    bd.addEventListener('click', (e) => { if (e.target === bd) bd.classList.remove('open'); });
+  });
+
+  $('btn-big-stone').addEventListener('click', () => {
+    if (activeBig) return;
+    if (state.big <= 0) { openSheet('sheet-shop'); return; }
+    state.big -= 1; activeBig = true; saveState(); syncUI();
+    beep(360, 0.14, 'triangle', 0.08, 600);
+    showToast('🪨 큰 돌 장착! 다음 공격 +40%!', 'good');
+  });
+
+  $('btn-magnet').addEventListener('click', () => {
+    if (state.mag <= 0) { openSheet('sheet-shop'); return; }
+    state.mag -= 1;
+    const rv = rivals[Math.floor(Math.random() * rivals.length)];
+    rv.stunned = 25;
+    saveState(); syncUI();
+    beep(620, 0.16, 'sine', 0.08, 300);
+    showToast(`🧲 ${rv.name} 돌 튕기기 방해 성공!`, 'good');
+  });
+
+  $('btn-shield').addEventListener('click', () => {
+    if (activeShield) return;
+    if (state.shd <= 0) { openSheet('sheet-shop'); return; }
+    state.shd -= 1; activeShield = true; saveState(); syncUI();
+    beep(700, 0.14, 'sine', 0.07, 900);
+    showToast('🛡️ 자석 무효화 ON!', 'good');
+  });
+
+  $('btn-custom').addEventListener('click', () => openSheet('sheet-custom'));
+  $('btn-shop').addEventListener('click', () => openSheet('sheet-shop'));
+
+  $('buy-enhance').addEventListener('click', () => {
+    if (state.dia < 80) { showToast('다이아가 부족해요! (+500 무료 체험 눌러보세요)', 'bad'); return; }
+    state.dia -= 80;
+    const rate = Math.max(10, 90 - state.enh * 10);
+    const ok = Math.random() * 100 < rate;
+    if (ok) {
+      state.enh += 1;
+      beep(520, 0.2, 'triangle', 0.10, 1040);
+      showToast(`✨ 강화 성공! +${state.enh}강 달성!`, 'good');
+    } else if (state.enh >= 5 && Math.random() < 0.35) {
+      state.enh = 0;
+      beep(180, 0.32, 'sawtooth', 0.09, 90);
+      showToast('💥 강화 실패... 돌이 깨져 +0강 초기화!', 'bad');
+    } else {
+      state.enh = Math.max(0, state.enh - 1);
+      beep(240, 0.2, 'sawtooth', 0.07, 150);
+      showToast(`😢 강화 실패! +${state.enh}강으로 하락`, 'bad');
+    }
+    saveState(); syncUI();
+  });
+
+  $('buy-big').addEventListener('click', () => {
+    if (state.dia < 50) return showToast('다이아 부족!', 'bad');
+    state.dia -= 50; state.big += 1; saveState(); syncUI(); showToast('🪨 큰 돌 +1 구매!', 'good');
+  });
+  $('buy-mag').addEventListener('click', () => {
+    if (state.dia < 60) return showToast('다이아 부족!', 'bad');
+    state.dia -= 60; state.mag += 1; saveState(); syncUI(); showToast('🧲 자석 +1 구매!', 'good');
+  });
+  $('buy-shd').addEventListener('click', () => {
+    if (state.dia < 40) return showToast('다이아 부족!', 'bad');
+    state.dia -= 40; state.shd += 1; saveState(); syncUI(); showToast('🛡️ 자석 무효권 +1 구매!', 'good');
+  });
+  $('buy-auto').addEventListener('click', () => {
+    if (state.auto) return;
+    if (state.dia < 250) return showToast('다이아 부족!', 'bad');
+    state.dia -= 250; state.auto = true; saveState(); syncUI(); showToast('🤖 수비 전용 오토 활성화!', 'good');
+  });
+  $('buy-free-dia').addEventListener('click', () => {
+    state.dia += 500; saveState(); syncUI(); beep(660, 0.14, 'sine', 0.07, 980); showToast('💎 테스트 다이아 +500!', 'good');
+  });
+
+  // ---- 커스텀 ----
+  const COLORS = ['#ffe066', '#ff6b6b', '#7ef296', '#6ce1ff', '#c792ea', '#ff9f43', '#f8f9fa', '#3b4252'];
+  const SHAPES = [
+    { id: 'round', label: '둥근돌' },
+    { id: 'hex', label: '육각' },
+    { id: 'diamond', label: '다이아' },
+    { id: 'star', label: '별' },
+    { id: 'heart', label: '하트' },
+  ];
+  function renderCustomControls() {
+    const sw = $('swatch-row'); sw.innerHTML = '';
+    for (const col of COLORS) {
+      const b = document.createElement('button');
+      b.className = 'swatch' + (state.color === col ? ' sel' : '');
+      b.style.background = col;
+      b.addEventListener('click', () => {
+        if (!state.custPass) return showToast('먼저 골드로 커스텀권을 사 주세요!', 'bad');
+        state.color = col; saveState(); renderCustomControls();
+      });
+      sw.appendChild(b);
+    }
+    const sh = $('shape-row'); sh.innerHTML = '';
+    for (const item of SHAPES) {
+      const b = document.createElement('button');
+      b.className = 'shape-btn' + (state.shape === item.id ? ' sel' : '');
+      b.textContent = item.label;
+      b.addEventListener('click', () => {
+        if (!state.custPass) return showToast('먼저 골드로 커스텀권을 사 주세요!', 'bad');
+        state.shape = item.id; saveState(); renderCustomControls();
+      });
+      sh.appendChild(b);
+    }
+  }
+  renderCustomControls();
+
+  $('buy-cust-pass').addEventListener('click', () => {
+    if (state.custPass) return;
+    if (state.gold < 200) return showToast('땅을 조금만 더 먹어 골드 200을 모아 보세요!', 'bad');
+    state.gold -= 200; state.custPass = true; saveState(); syncUI();
+    showToast('🎨 커스텀권 구매 완료! 이제 색·모양 무한 변경!', 'good');
+  });
+
+  $('btn-pick-photo').addEventListener('click', () => {
+    if (!state.photoPass) {
+      if (state.dia < 100) return showToast('다이아가 부족해요! 상점에서 +500 무료 충전 가능', 'bad');
+      state.dia -= 100; state.photoPass = true; saveState(); syncUI();
+    }
+    $('photo-input').click();
+  });
+
+  $('photo-input').addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const oc = document.createElement('canvas');
+        oc.width = 160; oc.height = 160;
+        const ox = oc.getContext('2d');
+        const minS = Math.min(img.width, img.height);
+        ox.drawImage(img, (img.width - minS) / 2, (img.height - minS) / 2, minS, minS, 0, 0, 160, 160);
+        const small = oc.toDataURL('image/jpeg', 0.8);
+        state.photo = small;
+        wVal(K.photo, small);
+        loadPhotoImg(small);
+        showToast('📸 갤러리 사진이 내 돌에 쏙 들어갔어요!', 'good');
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+
+  $('btn-clear-photo').addEventListener('click', () => {
+    state.photo = ''; photoImg = null; wVal(K.photo, '');
+    showToast('돌 사진을 뺐어요!', '');
+  });
+
+  // 디버그 · 검증용 훅 (읽기 전용 상태 조회)
+  window.__wlg = {
+    HOME,
+    map,
+    toScreen,
+    getState: () => ({
+      mode, shotStep, area: Math.round(polyArea(state.poly)), lv: state.lv, exp: Math.round(state.exp),
+      gold: Math.round(state.gold), dia: Math.round(state.dia), zoom: map.getZoom(), stone: { ...stone },
+      poly: state.poly, firstDone: state.firstDone, pxPerMeter: pxPerMeter(),
+    }),
+    metersPerDeg: { lat: M_PER_DEG_LAT, lng: M_PER_DEG_LNG },
+  };
+
+  syncUI();
+  requestAnimationFrame(loop);
+  // 초기 세계지도 뷰 확정
+  map.setView([24, 108], worldZoom(), { animate: false });
+})();
+</script>
+</body>
+</html>
