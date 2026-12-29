@@ -660,7 +660,8 @@ html, body {
   const MAX_NATIVE_ZOOM = 19;
 
   // 정수 줌만 사용 (소수 줌은 타일이 CSS로 확대되어 이음새가 생기기 때문)
-  function worldZoom() { return 2; }
+  // 넓은 화면(≥1500px)에서는 세계가 한 바퀴로 꽉 차도록 zoom 3, 그 외에는 zoom 2
+  function worldZoom() { return (window.innerWidth || 390) >= 1500 ? 3 : 2; }
 
   const map = L.map('map', {
     center: [24, 108],
