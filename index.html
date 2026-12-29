@@ -1690,8 +1690,16 @@ html, body {
         }, 1400);
       }, 100);
     };
-    map.once('moveend', () => setTimeout(runSlingSelfTest, 700));
-    setTimeout(runSlingSelfTest, 6000);
+    // 줌이 안정되고 play 모드가 되면 자동 실행 (언제 눌러도 동작)
+    let lastZ = -1, stable = 0;
+    const poll = setInterval(() => {
+      if (started) { clearInterval(poll); return; }
+      if (mode !== 'play') { lastZ = -1; stable = 0; return; }
+      const z = map.getZoom();
+      if (z === lastZ) stable++; else stable = 0;
+      lastZ = z;
+      if (z >= 12 && stable >= 3) { clearInterval(poll); runSlingSelfTest(); }
+    }, 400);
   }
 
   syncUI();
